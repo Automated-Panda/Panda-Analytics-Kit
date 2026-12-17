@@ -18,7 +18,7 @@ day's codes for two days, then only numbers: visitors per day, views per path, v
 ## Install
 
 ```sh
-pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.1.0
+pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.2.0
 ```
 
 `dist/` is committed, so installing needs no build step. That choice is deliberate: pnpm 10+
@@ -95,6 +95,9 @@ export const POST = visitHandler({
 
 Other drivers: postgres.js is `(text, params) => sql.unsafe(text, params)`, pg is
 `async (text, params) => (await pool.query(text, params)).rows`.
+
+Several sites in one database: pass `{ site: "..." }` as the store's second argument (see
+*Several sites in one database* below).
 
 ### 3. The beacon, once, in the root layout
 
@@ -220,13 +223,44 @@ identically.
 
 | Table | Holds |
 | --- | --- |
-| `daily_visits (day, visitor_hash)` | one row per visitor per day; pruned after 2 days |
-| `daily_visit_counts (day, visitors)` | visitors per finished day |
-| `daily_page_counts (day, path, views)` | views per path per day; a check refuses anything but a clean path |
-| `daily_source_counts (day, channel, visitors)` | visitors per channel per day |
+| `daily_visits (site, day, visitor_hash)` | one row per visitor per site per day; pruned after 2 days |
+| `daily_visit_counts (site, day, visitors)` | visitors per site per finished day |
+| `daily_page_counts (site, day, path, views)` | views per site, path and day; a check refuses anything but a clean path |
+| `daily_source_counts (site, day, channel, visitors)` | visitors per site, channel and day |
 
-Functions: `record_visit`, `rollup_daily_visits`, `visitor_counts`, `page_counts`, `source_counts`.
-A day stops taking new visitors at 50,000, so made-up visits can't fill the database.
+Functions: `record_visit`, `rollup_daily_visits`, `visitor_counts`, `page_counts`, `source_counts`,
+each taking a last `p_site` argument (default `''`). `rollup_daily_visits()` with no argument rolls
+up every site; with one, only that site. A site's day stops taking new visitors at 50,000, so
+made-up visits can't fill the database.
+
+---
+
+## Several sites in one database (v0.2)
+
+Sites that share a database (automatedpanda.com and sitesbypanda.com both live in Panda HQ's
+Supabase) share **one set of tables**, with a `site` column saying whose row it is. No schema per
+site. Give each site's store a key:
+
+```ts
+const store = supabaseStore(supabase, { site: "sites-by-panda" });
+```
+
+- Use the same key everywhere that site is named, e.g. the `source` its enquiries are saved with.
+  Lower case letters, digits, `-` and `_`, at most 40; the store throws on anything else, and so
+  does the table.
+- The column is called `site`, not `source`, because "source" already means a traffic source in
+  this kit (`daily_source_counts`, the feed's `sources`).
+- Without `site` (or `site: ""`), the stores make exactly v0.1's calls and read and write the `''`
+  rows. A single-site app needs nothing new, and an app can move to v0.2 of the package before its
+  database runs v0.2's SQL.
+- With `site`, `read()` rolls up that site only. A nightly job that wants every site at once calls
+  `rollup_daily_visits()` with no argument.
+
+**Upgrading a v0.1 database:** run v0.2's `sql/visits.sql` (and, on Supabase,
+`sql/supabase-lockdown.sql`) in a new migration. Every table gains `site`, every existing row gets
+`''`, the primary keys are rebuilt with `site` in them, and the v0.1 function signatures are dropped
+before the v0.2 ones are made, so no call is ambiguous. The lockdown names the v0.2 signatures, so
+it must come from the same release as `visits.sql`.
 
 ---
 

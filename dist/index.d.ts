@@ -2,7 +2,7 @@ export { BOT_UA_WORDS, isBot, isBotUserAgent, isPrefetch } from "./bots.js";
 export { CHANNELS, channelFor, referrerHost, utmFromUrl, type Channel, type Utm } from "./channels.js";
 export { normaliseIp, utcDay, visitorHash } from "./hash.js";
 export type { Visit, VisitStore, VisitTotals } from "./store.js";
-export { postgresStore, supabaseStore, type PostgresQuery, type SupabaseRpcClient } from "./stores.js";
+export { postgresStore, supabaseStore, type PostgresQuery, type StoreOptions, type SupabaseRpcClient } from "./stores.js";
 export { clientIp, hostAllowed, normalisePath, parseVisitMessage, shouldCount, visitHandler, type VisitHandlerOptions, type VisitMessage, } from "./visit.js";
 export { buildStats, checkBearer, daysBetween, parseDay, statsHandler, type ExtraDay, type StatsExtra, type StatsHandlerOptions, type StatsRange, } from "./stats.js";
 export { checkStatsResponse, type Campaign, type CampaignCounts, type Current, type SignupSource, type StatsDay, type StatsResponse, } from "./contract.js";

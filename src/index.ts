@@ -5,7 +5,7 @@ export { BOT_UA_WORDS, isBot, isBotUserAgent, isPrefetch } from "./bots.js";
 export { CHANNELS, channelFor, referrerHost, utmFromUrl, type Channel, type Utm } from "./channels.js";
 export { normaliseIp, utcDay, visitorHash } from "./hash.js";
 export type { Visit, VisitStore, VisitTotals } from "./store.js";
-export { postgresStore, supabaseStore, type PostgresQuery, type SupabaseRpcClient } from "./stores.js";
+export { postgresStore, supabaseStore, type PostgresQuery, type StoreOptions, type SupabaseRpcClient } from "./stores.js";
 export {
   clientIp,
   hostAllowed,
