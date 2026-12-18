@@ -18,7 +18,7 @@ day's codes for two days, then only numbers: visitors per day, views per path, v
 ## Install
 
 ```sh
-pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.5.0
+pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.6.0
 ```
 
 `dist/` is committed, so installing needs no build step. That choice is deliberate: pnpm 10+
@@ -152,7 +152,9 @@ export const GET = statementsHandler({
 
 - `profitMinor` = `revenueMinor` less every cost. Refunds and fees are costs; a credit is a negative cost.
 - The people's `shareMinor` add up to `profitMinor + carriedInMinor - carriedOutMinor`.
-- Each `dueMinor` = `shareMinor + carriedInMinor - carriedOutMinor + paidBackMinor`, never below 0.
+- Each `dueMinor` = `shareMinor + carriedInMinor - carriedOutMinor + paidBackMinor + absorbedMinor`, never below 0.
+- A loss is either carried (`carriedOutMinor`, below 0) or absorbed (`absorbedMinor`, above 0, with a
+  `dueMinor` of 0) by somebody who stands it in that month. Leave `absorbedMinor` out when there isn't one.
 - Carry goes on the month (the whole pot carries) or on each person (they carry their own), never both
   for the same money.
 - `paidBackMinor` is a cost someone paid themselves, given back. HQ keeps it out of income.

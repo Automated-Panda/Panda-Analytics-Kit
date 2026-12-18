@@ -5,7 +5,7 @@
 //
 //   profitMinor            = revenueMinor - sum(costs)
 //   sum(people.shareMinor) = profitMinor + carriedInMinor - carriedOutMinor          (the month's own carry)
-//   person.dueMinor        = shareMinor + carriedInMinor - carriedOutMinor + paidBackMinor
+//   person.dueMinor        = shareMinor + carriedInMinor - carriedOutMinor + paidBackMinor + absorbedMinor
 //
 // A month that doesn't is left out and named in `problems`; the good months still go.
 import { checkBearer } from "./stats.js";
@@ -109,7 +109,14 @@ export function checkStatementMonth(value) {
             if (isMinor(v.paidBackMinor) && v.paidBackMinor < 0)
                 p.push(`${at}.paidBackMinor: expected 0 or more`);
             if (isMinor(v.dueMinor) && v.dueMinor < 0)
-                p.push(`${at}.dueMinor: expected 0 or more (carry a loss out instead)`);
+                p.push(`${at}.dueMinor: expected 0 or more (send a loss as carriedOutMinor or absorbedMinor)`);
+            if (v.absorbedMinor !== undefined) {
+                minor(`${at}.absorbedMinor`, v.absorbedMinor);
+                if (isMinor(v.absorbedMinor) && v.absorbedMinor < 0)
+                    p.push(`${at}.absorbedMinor: expected 0 or more`);
+                if (isMinor(v.absorbedMinor) && v.absorbedMinor > 0 && v.dueMinor !== 0)
+                    p.push(`${at}.absorbedMinor: only with a dueMinor of 0`);
+            }
             if (v.paidOn !== null && !isDay(v.paidOn))
                 p.push(`${at}.paidOn: expected YYYY-MM-DD or null`);
             if (m.status === "open" && v.paidOn !== null)
@@ -129,7 +136,7 @@ export function checkStatementMonth(value) {
     if (shares !== toSplit)
         p.push(`people: the shares add up to ${shares}, but there is ${toSplit} to split`);
     for (const v of m.people) {
-        const due = v.shareMinor + v.carriedInMinor - v.carriedOutMinor + v.paidBackMinor;
+        const due = v.shareMinor + v.carriedInMinor - v.carriedOutMinor + v.paidBackMinor + (v.absorbedMinor ?? 0);
         if (due !== v.dueMinor)
             p.push(`people "${v.key}": dueMinor should be ${due}, but it says ${v.dueMinor}`);
     }
@@ -153,6 +160,8 @@ const tidy = (m) => ({
         carriedInMinor: v.carriedInMinor,
         carriedOutMinor: v.carriedOutMinor,
         paidBackMinor: v.paidBackMinor,
+        // Only when there is one, so every other month reads exactly as it did.
+        ...(v.absorbedMinor ? { absorbedMinor: v.absorbedMinor } : {}),
         dueMinor: v.dueMinor,
         paidOn: v.paidOn,
     })),

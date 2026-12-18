@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.0 (19 Dec 2026)
+
+- **A loss somebody absorbs.** A person can carry `absorbedMinor`: a loss they take in the month instead of
+  carrying it on. Their `dueMinor` is then 0. Before this, such a month was left out as a problem.
+- Optional, and left off the feed when there isn't one, so every other month is sent exactly as in v0.5.
+
 ## v0.5.0 (18 Dec 2026)
 
 - **Panda HQ can mark payouts paid.** `statementsHandler` takes an optional `payouts` with the app's own

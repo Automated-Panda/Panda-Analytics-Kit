@@ -62,6 +62,37 @@ describe("checkStatementMonth", () => {
   });
 });
 
+describe("a loss somebody absorbs", () => {
+  /** Nothing came in: the owner stands their part, the seller carries theirs. */
+  const loss = (owner: Partial<StatementPerson> = {}) => held({
+    revenueMinor: 0, profitMinor: -10_000, costs: [{ key: "neon", label: "Neon", type: "hosting", amountMinor: 10_000 }],
+    people: [
+      person({ shareMinor: -6_000, absorbedMinor: 6_000, ...owner }),
+      person({ key: "s1", name: "Seller A", you: false, shareMinor: -4_000, carriedOutMinor: -4_000 }),
+    ],
+  });
+  it("is accepted, closed or open, and sent", () => {
+    expect(checkStatementMonth(loss())).toEqual([]);
+    const body = buildStatements({ from: "2026-11", to: "2026-12" }, { currency: "USD", months: [loss()] });
+    expect(body.problems).toEqual([]);
+    expect(body.months[0]!.people.map((v) => [v.absorbedMinor, v.dueMinor])).toEqual([[6_000, 0], [undefined, 0]]);
+  });
+  it.each<[string, Partial<StatementPerson>, RegExp]>([
+    ["a cent short", { absorbedMinor: 5_999 }, /dueMinor should be -1/],
+    ["left out", { absorbedMinor: undefined }, /dueMinor should be -6000/],
+    ["a negative payout", { absorbedMinor: undefined, dueMinor: -6_000 }, /absorbedMinor/],
+    ["more than the loss, paid out", { absorbedMinor: 7_000, dueMinor: 1_000 }, /only with a dueMinor of 0/],
+    ["below zero", { absorbedMinor: -1 }, /expected 0 or more/],
+    ["a fraction", { absorbedMinor: 0.5 }, /whole number/],
+  ])("is refused when it's %s", (_, owner, problem) => {
+    expect(checkStatementMonth(loss(owner)).join("; ")).toMatch(problem);
+  });
+  it("never adds the field to a month without one", () => {
+    const body = buildStatements({ from: "2026-11", to: "2026-12" }, { currency: "USD", months: [held({ people: held().people.map((v) => ({ ...v, absorbedMinor: 0 })) })] });
+    expect(JSON.stringify(body)).toBe(JSON.stringify(buildStatements({ from: "2026-11", to: "2026-12" }, { currency: "USD", months: [held()] })));
+  });
+});
+
 describe("buildStatements", () => {
   const range = { from: "2026-10", to: "2027-01" };
   it("sends good months in order, names bad ones and ignores others", () => {

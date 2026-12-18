@@ -24,7 +24,12 @@ export type StatementPerson = {
     carriedOutMinor: number;
     /** Costs they paid themselves, given back on top. Not income. */
     paidBackMinor: number;
-    /** What they are paid for the month, the paid-back costs included. Never negative. */
+    /**
+     * A loss they take in this month and never carry: above 0, and then `dueMinor` is 0 (v0.6). For an app where
+     * somebody, usually the owner, stands the loss. Leave it out when there isn't one.
+     */
+    absorbedMinor?: number;
+    /** What they are paid for the month, the paid-back costs included. Never negative: a loss is carried or absorbed. */
     dueMinor: number;
     /** YYYY-MM-DD once the app has it marked paid. Always null in an open month. */
     paidOn: string | null;
