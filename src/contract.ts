@@ -51,16 +51,6 @@ export type StatsDay = {
 
 export type SignupSource = { source: string; medium: string | null; signups: number };
 
-/** One calendar month's money, in the currency's minor units (pence, cents). Whole numbers >= 0. */
-export type FinanceMonth = { month: string; revenueMinor: number; expensesMinor: number };
-
-/**
- * An app's own monthly revenue and expenses (v0.3), for Panda HQ's Partnerships. `currency` is an
- * ISO 4217 code in upper case; `months` are YYYY-MM, ascending, each at most once. Optional: an app
- * that doesn't report money leaves the whole field out.
- */
-export type Finance = { currency: string; months: FinanceMonth[] };
-
 export type StatsResponse = {
   version: 1;
   from: string;
@@ -72,7 +62,6 @@ export type StatsResponse = {
   campaigns?: Campaign[];
   pages?: { path: string; views: number }[];
   sources?: { name: string; visitors: number }[];
-  finance?: Finance;
 };
 
 // ---- the check ------------------------------------------------------------------------------
@@ -105,26 +94,6 @@ function campaignCounts(p: Problems, at: string, v: unknown) {
     for (const k of ["sent", "delivered", "bounced", "complained", "clicked", "cameBack", "imported", "addedCars", "unsubscribed"]) count(p, `${at}.${k}`, o[k]);
     count(p, `${at}.opened`, o.opened, { nullable: true });
     count(p, `${at}.startedVi`, o.startedVi, { optional: true });
-  });
-}
-
-const CURRENCY = /^[A-Z]{3}$/;
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-function finance(p: Problems, v: unknown) {
-  if (v === undefined) return;
-  obj(p, "$.finance", v, (f) => {
-    if (typeof f.currency !== "string" || !CURRENCY.test(f.currency)) p.push("$.finance.currency: expected an upper-case ISO 4217 code");
-    let last = "";
-    arr(p, "$.finance.months", f.months, (m, at) =>
-      obj(p, at, m, (o) => {
-        if (typeof o.month !== "string" || !MONTH.test(o.month)) p.push(`${at}.month: expected YYYY-MM`);
-        else if (o.month <= last) p.push(`${at}.month: expected months ascending, each once`);
-        else last = o.month;
-        count(p, `${at}.revenueMinor`, o.revenueMinor);
-        count(p, `${at}.expensesMinor`, o.expensesMinor);
-      }),
-    );
   });
 }
 
@@ -200,7 +169,6 @@ export function checkStatsResponse(value: unknown): string[] {
         }),
       true,
     );
-    finance(p, r.finance);
   });
   return p;
 }

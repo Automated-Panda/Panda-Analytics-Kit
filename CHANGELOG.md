@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.0 (18 Dec 2026)
+
+- **Statements feed.** `statementsHandler` serves an app's finished monthly money for Panda HQ's
+  Partnerships: revenue, the app's own cost lines (each with a shared type), profit, and what each
+  person is due and was paid. It has its own route and its own token (`STATEMENTS_API_TOKEN`).
+- Every month must add up to the cent. One that doesn't is left out and named in `problems`; the
+  rest still go. `checkStatementMonth` is the check on its own, for an app's tests.
+- **Removed:** v0.3.0's `finance` block in the stats feed, which nothing used. Statements replace it.
+  The stats feed is v0.2's again, byte for byte. No SQL changes.
+
 ## v0.3.0 (18 Dec 2026)
 
 - **Finance block.** `statsHandler` takes an optional `finance` function returning the app's own

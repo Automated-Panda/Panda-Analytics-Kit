@@ -1,4 +1,4 @@
-import { type Campaign, type Current, type Finance, type FinanceMonth, type SignupSource, type StatsDay, type StatsResponse } from "./contract.js";
+import { type Campaign, type Current, type SignupSource, type StatsDay, type StatsResponse } from "./contract.js";
 import type { VisitStore, VisitTotals } from "./store.js";
 /** A strict YYYY-MM-DD as its UTC midnight in ms, or null. */
 export declare function parseDay(v: string | null | undefined): number | null;
@@ -27,43 +27,6 @@ export type StatsExtra = {
     notes?: string[];
     campaigns?: Campaign[];
 };
-/**
- * The months the app's `finance` callback is asked for: every calendar month that overlaps the
- * request's [from, to). `from` is the first of the first month and `to` the first of the month after
- * the last (exclusive, like the feed's own `to`), so a whole month is always asked for whole.
- */
-export type FinanceRange = {
-    from: string;
-    to: string;
-    /** `${from}T00:00:00.000Z`, for timestamptz comparisons. */
-    fromIso: string;
-    toIso: string;
-    /** Every month in [from, to), YYYY-MM, ascending. */
-    months: string[];
-};
-/** What the app's `finance` callback returns: amounts in minor units, any months in any order. */
-export type FinanceInput = {
-    currency: string;
-    months: FinanceMonth[];
-};
-/** The whole calendar months that overlap the days [from, to). Both are YYYY-MM-DD, `to` after `from`. */
-export declare function financeRange(from: string, to: string): FinanceRange;
-/**
- * The app's finance, checked and tidied for the feed.
- *
- * - A month that isn't an object, whose `month` isn't a real YYYY-MM, or that falls outside the
- *   months asked for is **dropped** (and listed in `dropped`); the rest still go.
- * - An amount that isn't a whole number >= 0, a currency that isn't three letters, `months` that
- *   isn't an array, or the same month twice **refuses the whole block** (`error`): a wrong figure is
- *   money, and HQ splits it between partners, so nothing is sent rather than something wrong.
- * - The currency is upper-cased ("gbp" becomes "GBP"); months come out ascending. Months the app
- *   left out stay out: never a false 0.
- */
-export declare function cleanFinance(value: unknown, months: string[]): {
-    finance: Finance | null;
-    dropped: string[];
-    error?: string;
-};
 export type StatsHandlerOptions = {
     /** STATS_API_TOKEN. Missing or empty: every request gets a 500 "stats not configured". */
     token: string | undefined;
@@ -76,14 +39,6 @@ export type StatsHandlerOptions = {
     countedSince: string;
     /** Signups, purchases, revenue, current, campaigns... Thrown errors become a 500. */
     extra?: (range: StatsRange) => StatsExtra | Promise<StatsExtra>;
-    /**
-     * The app's own monthly revenue and expenses (v0.3), for Panda HQ's Partnerships. Called with the
-     * whole calendar months overlapping the request (see `FinanceRange`); return amounts in minor
-     * units, or null for "nothing to report". Without this option the feed is exactly v0.2's. If it
-     * throws or returns a malformed block, the block is left out with a note and an `onError` log;
-     * the rest of the feed is still served.
-     */
-    finance?: (range: FinanceRange) => Promise<FinanceInput | null> | FinanceInput | null;
     /** Longest range asked for, in days. Default 120. */
     maxDays?: number;
     /**
@@ -102,8 +57,6 @@ export declare function buildStats(input: {
     /** null when the store couldn't be read: visitors, pages and sources are then left out, with a note. */
     visits: VisitTotals | null;
     extra: StatsExtra;
-    /** Already checked (see `cleanFinance`). Absent or null: no `finance` key at all. */
-    finance?: Finance | null;
 }): StatsResponse;
 /**
  * GET /api/stats?from=YYYY-MM-DD&to=YYYY-MM-DD (to exclusive) for Panda HQ, in contract v1. Counts
