@@ -118,3 +118,85 @@ describe("statementsHandler", () => {
 it("monthsBetween crosses a year and excludes the end", () => {
   expect(monthsBetween("2026-12", "2027-02")).toEqual(["2026-12", "2027-01"]);
 });
+
+describe("marking paid from Panda HQ", () => {
+  const post = (body: unknown, auth = "Bearer t") =>
+    new Request("https://x.test/api/statements", { method: "POST", headers: { authorization: auth }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  const ask = { month: "2026-11", person: "s1", paidOn: "2026-12-06", expectedMinor: 20_000 };
+
+  function app(month: StatementMonth, mark: "person" | "month" = "person") {
+    let now = month;
+    const markPaid = vi.fn(async (i: { person: string | null; paidOn: string | null }): Promise<{ ok: true } | { ok: false; error: string }> => {
+      now = mark === "person"
+        ? { ...now, people: now.people.map((v) => (v.key === i.person ? { ...v, paidOn: i.paidOn } : v)) }
+        : { ...now, status: "closed", closedOn: "2027-01-02", people: now.people.map((v) => ({ ...v, paidOn: "2027-01-02" })) };
+      return { ok: true };
+    });
+    const onError = vi.fn();
+    const read = vi.fn(() => ({ currency: "USD", months: [now] }));
+    return { markPaid, onError, read, h: statementsHandler({ token: "t", read, onError, payouts: { mark, notice: "Emails the owners.", markPaid } }) };
+  }
+
+  it("is a 405 unless the app allows it, and the feed only says so when it does", async () => {
+    const closed = statementsHandler({ token: "t", read: () => ({ currency: "USD", months: [held()] }) });
+    expect((await closed(post(ask))).status).toBe(405);
+    const q = () => new Request("https://x.test/api/statements?from=2026-11&to=2026-12", { headers: { authorization: "Bearer t" } });
+    expect(await (await closed(q())).json()).not.toHaveProperty("payouts");
+    expect((await (await app(held()).h(q())).json()).payouts).toEqual({ mark: "person", notice: "Emails the owners." });
+  });
+  it("needs the token before it reads or writes", async () => {
+    const a = app(held());
+    expect((await a.h(post(ask, "Bearer no"))).status).toBe(401);
+    expect(a.read).not.toHaveBeenCalled();
+    expect(a.markPaid).not.toHaveBeenCalled();
+  });
+  it("marks one person and answers with the month as the app now has it", async () => {
+    const a = app(held());
+    const res = await a.h(post(ask));
+    expect(res.status).toBe(200);
+    expect(a.markPaid).toHaveBeenCalledWith(ask);
+    expect((await res.json()).month.people[1].paidOn).toBe("2026-12-06");
+    expect((await a.h(post(ask))).status).toBe(200);
+    expect(a.markPaid).toHaveBeenCalledTimes(1);
+    expect((await a.h(post({ ...ask, paidOn: "2026-12-07" }))).status).toBe(409);
+    expect(a.markPaid).toHaveBeenCalledTimes(1);
+  });
+  it.each<[string, unknown, number]>([
+    ["a moved amount", { ...ask, expectedMinor: 19_999 }, 409],
+    ["nobody by that key", { ...ask, person: "zz" }, 409],
+    ["a month it can't read", { ...ask, month: "2026-09" }, 409],
+    ["a future day", { ...ask, paidOn: "2099-01-01" }, 400],
+    ["no day", { ...ask, paidOn: null }, 400],
+    ["not JSON", "{", 400],
+    ["a huge body", "x".repeat(5000), 413],
+  ])("refuses %s without writing", async (_, body, status) => {
+    const a = app(held());
+    expect((await a.h(post(body))).status).toBe(status);
+    expect(a.markPaid).not.toHaveBeenCalled();
+  });
+  it("won't pay one person in an open month", async () => {
+    const a = app(thirds());
+    expect((await a.h(post({ month: "2026-12", person: "a", paidOn: "2026-12-20", expectedMinor: 4_000 }))).status).toBe(409);
+    expect(a.markPaid).not.toHaveBeenCalled();
+  });
+  it("settles a whole month once", async () => {
+    const a = app(thirds(), "month");
+    const whole = { month: "2026-12", person: null, paidOn: null, expectedMinor: 10_000 };
+    expect((await a.h(post({ ...whole, expectedMinor: 9_999 }))).status).toBe(409);
+    expect((await (await a.h(post(whole))).json()).month.status).toBe("closed");
+    expect((await a.h(post(whole))).status).toBe(200);
+    expect(a.markPaid).toHaveBeenCalledTimes(1);
+  });
+  it("passes on the app's refusal, hides a crash, and admits a save it can't read back", async () => {
+    const a = app(held());
+    a.markPaid.mockResolvedValueOnce({ ok: false, error: "Close October first." });
+    const no = await a.h(post(ask));
+    expect([no.status, (await no.json()).error]).toEqual([409, "Close October first."]);
+    a.markPaid.mockRejectedValueOnce(new Error("secret detail"));
+    const bad = await a.h(post(ask));
+    expect(bad.status).toBe(500);
+    expect(await bad.text()).not.toContain("secret");
+    a.read.mockReturnValueOnce({ currency: "USD", months: [held()] }).mockImplementationOnce(() => { throw new Error("down"); });
+    expect(await (await a.h(post(ask))).json()).toEqual({ version: 1, month: null });
+  });
+});

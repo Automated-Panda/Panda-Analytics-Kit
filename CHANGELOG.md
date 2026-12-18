@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.0 (18 Dec 2026)
+
+- **Panda HQ can mark payouts paid.** `statementsHandler` takes an optional `payouts` with the app's own
+  `markPaid`. A POST to the same address then marks one person (`mark: "person"`) or settles a whole month
+  (`mark: "month"`). The app stays the only record: HQ asks, the app saves, HQ shows what was saved.
+- Refused when the amount isn't what HQ was showing, and safe to send twice.
+- Without `payouts` the feed is v0.4's and a POST is a 405.
+
 ## v0.4.0 (18 Dec 2026)
 
 - **Statements feed.** `statementsHandler` serves an app's finished monthly money for Panda HQ's

@@ -194,16 +194,102 @@ export function buildStatements(range, value) {
 }
 const NO_STORE = { "Cache-Control": "no-store" };
 const fail = (status, error) => Response.json({ error }, { status, headers: NO_STORE });
-/** GET /api/statements?from=YYYY-MM&to=YYYY-MM (to exclusive) for Panda HQ. */
+const MAX_BODY = 4096;
+function parseMarkPaid(text, mark) {
+    let v;
+    try {
+        v = JSON.parse(text);
+    }
+    catch {
+        return "expected JSON";
+    }
+    if (!isObj(v))
+        return "expected an object";
+    const { month, person, paidOn, expectedMinor } = v;
+    if (!isMonth(month))
+        return "month must be YYYY-MM";
+    if (!isMinor(expectedMinor))
+        return "expectedMinor must be a whole number";
+    if (mark === "month")
+        return person === null && paidOn === null ? { month, person, paidOn, expectedMinor } : "person and paidOn must be null";
+    if (!isText(person))
+        return "person must be a key";
+    if (!isDay(paidOn))
+        return "paidOn must be YYYY-MM-DD";
+    // Two days' grace covers every time zone; anything past that is a mistyped year.
+    if (paidOn > new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10))
+        return "paidOn is in the future";
+    return { month, person, paidOn, expectedMinor };
+}
+/**
+ * GET ?from=YYYY-MM&to=YYYY-MM (to exclusive) for Panda HQ, and with `payouts` a POST that marks one paid.
+ * Export the same handler as both GET and POST.
+ */
 export function statementsHandler(options) {
     const maxMonths = options.maxMonths ?? 36;
     const onError = options.onError ?? ((what, err) => console.error(`[statements] ${what}:`, err instanceof Error ? err.message : "error"));
+    const readMonth = async (month) => {
+        const range = { from: month, to: nextMonth(month) };
+        return buildStatements(range, await options.read({ ...range, months: [month] })).months[0] ?? null;
+    };
+    const markPaid = async (req, payouts) => {
+        const text = await req.text();
+        if (text.length > MAX_BODY)
+            return fail(413, "too large");
+        const input = parseMarkPaid(text, payouts.mark);
+        if (typeof input === "string")
+            return fail(400, input);
+        const done = (month) => Response.json({ version: 1, month }, { headers: NO_STORE });
+        try {
+            const before = await readMonth(input.month);
+            if (!before)
+                return fail(409, "The app can't read that month right now.");
+            if (payouts.mark === "person") {
+                const person = before.people.find((v) => v.key === input.person);
+                if (!person)
+                    return fail(409, "That person isn't in that month.");
+                if (before.status !== "closed")
+                    return fail(409, "That month is still open.");
+                if (person.dueMinor !== input.expectedMinor)
+                    return fail(409, "The amount has changed. Refresh and check it.");
+                // Pressed twice, or a retry after a lost answer.
+                if (person.paidOn === input.paidOn)
+                    return done(before);
+                if (person.paidOn !== null)
+                    return fail(409, `It's already marked paid on ${person.paidOn}.`);
+            }
+            else {
+                if (plus(before.people, (v) => v.dueMinor) !== input.expectedMinor)
+                    return fail(409, "The amounts have changed. Refresh and check them.");
+                if (before.status === "closed")
+                    return done(before);
+            }
+            const result = await payouts.markPaid(input);
+            if (!result.ok)
+                return fail(409, result.error);
+        }
+        catch (err) {
+            onError("marking paid failed", err);
+            return fail(500, "The app couldn't mark that paid.");
+        }
+        try {
+            return done(await readMonth(input.month));
+        }
+        catch (err) {
+            onError("marked paid, but couldn't read it back", err);
+            return done(null);
+        }
+    };
     return async (req) => {
         const token = options.token?.trim();
         if (!token)
             return fail(500, "statements not configured");
         if (!(await checkBearer(req.headers.get("authorization"), token)))
             return new Response(null, { status: 401, headers: NO_STORE });
+        if (req.method === "POST")
+            return options.payouts ? markPaid(req, options.payouts) : fail(405, "payouts are marked in the app");
+        if (req.method !== "GET")
+            return fail(405, "GET only");
         const params = new URL(req.url).searchParams;
         const from = params.get("from");
         const to = params.get("to");
@@ -216,6 +302,8 @@ export function statementsHandler(options) {
             return fail(400, `range is at most ${maxMonths} months`);
         try {
             const body = buildStatements({ from, to }, await options.read({ from, to, months: monthsBetween(from, to) }));
+            if (options.payouts)
+                body.payouts = { mark: options.payouts.mark, notice: options.payouts.notice };
             if (body.problems.length)
                 onError("months left out", new Error(body.problems.map((x) => `${x.month ?? "?"}: ${x.problem}`).join(" | ")));
             return Response.json(body, { headers: NO_STORE });

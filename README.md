@@ -18,7 +18,7 @@ day's codes for two days, then only numbers: visitors per day, views per path, v
 ## Install
 
 ```sh
-pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.4.0
+pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.5.0
 ```
 
 `dist/` is committed, so installing needs no build step. That choice is deliberate: pnpm 10+
@@ -130,7 +130,7 @@ export const GET = statsHandler({
 
 Register the site in Panda HQ with `https://<host>/api/stats` and the token.
 
-### 5. Monthly statements (optional, v0.4)
+### 5. Monthly statements (optional, v0.4; marking paid v0.5)
 
 For partnership apps: the app works out its own month (costs, split, carry, payouts) and Panda HQ
 shows it. HQ never recomputes a split. It's a second route with its own token, so it can live in a
@@ -163,6 +163,24 @@ A month that fails is left out and named in `problems`, so HQ can say so. Send c
 as they were stored. Leave a month out when it can't be read; never send zeros for it. Anything
 outside the contract's fields is stripped, so a customer's name can't leak by accident. Don't put one
 in a cost's `label`.
+
+**Marking paid from HQ.** Add `payouts` and export the same handler as `GET` and `POST`:
+
+```ts
+const handler = statementsHandler({
+  token, read,
+  payouts: {
+    mark: "person", // or "month", when the app settles everybody at once
+    notice: null,   // or what pressing it sets off, e.g. "Emails the other owners."
+    markPaid: async ({ month, person, paidOn, expectedMinor }) => /* the app's own function */,
+  },
+});
+```
+
+The app stays the only record of what was paid. The kit checks the token, the month's state and that the
+amount is what HQ was showing, and a repeat of the same press changes nothing. `markPaid` must still go
+through the app's own checks and lock, and returns `{ ok: false, error }` in plain words to refuse. The
+token can then write as well as read, but only this one thing.
 
 ---
 
