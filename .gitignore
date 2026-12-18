@@ -2,3 +2,6 @@ node_modules/
 *.tsbuildinfo
 .env*
 coverage/
+
+# Hand-offs name private apps and how they work. This repo is public: keep them local.
+/docs/

@@ -29,7 +29,7 @@ export type StatementPerson = {
   /** The app's own stable id for them. Never an email. */
   key: string;
   name: string;
-  /** True for James, and only for him. */
+  /** True for the person whose Panda HQ reads this, and only for them. */
   you: boolean;
   /** Their part of this month before their own carry. Negative when the month lost them money. */
   shareMinor: number;
