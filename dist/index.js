@@ -5,5 +5,5 @@ export { CHANNELS, channelFor, referrerHost, utmFromUrl } from "./channels.js";
 export { normaliseIp, utcDay, visitorHash } from "./hash.js";
 export { postgresStore, supabaseStore } from "./stores.js";
 export { clientIp, hostAllowed, normalisePath, parseVisitMessage, shouldCount, visitHandler, } from "./visit.js";
-export { buildStats, checkBearer, daysBetween, parseDay, statsHandler, } from "./stats.js";
+export { buildStats, checkBearer, cleanFinance, daysBetween, financeRange, parseDay, statsHandler, } from "./stats.js";
 export { checkStatsResponse, } from "./contract.js";

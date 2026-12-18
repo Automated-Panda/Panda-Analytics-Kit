@@ -1,4 +1,4 @@
-import { checkStatsResponse } from "./contract.js";
+import { checkStatsResponse, } from "./contract.js";
 import { safeEqual } from "./hash.js";
 const DAY_MS = 86_400_000;
 const TOP_PAGES = 50;
@@ -28,6 +28,71 @@ export async function checkBearer(header, token) {
     if (!given)
         return false;
     return safeEqual(given, want);
+}
+/** The whole calendar months that overlap the days [from, to). Both are YYYY-MM-DD, `to` after `from`. */
+export function financeRange(from, to) {
+    const lastDay = new Date(parseDay(to) - DAY_MS).toISOString();
+    const first = from.slice(0, 7);
+    const last = lastDay.slice(0, 7);
+    const months = [];
+    let [y, m] = first.split("-").map(Number);
+    for (let cur = first; cur <= last;) {
+        months.push(cur);
+        m += 1;
+        if (m > 12)
+            (m = 1), (y += 1);
+        cur = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+    }
+    const after = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;
+    return { from: `${first}-01`, to: after, fromIso: `${first}-01T00:00:00.000Z`, toIso: `${after}T00:00:00.000Z`, months };
+}
+const CURRENCY = /^[A-Z]{3}$/;
+const isMinor = (v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+/**
+ * The app's finance, checked and tidied for the feed.
+ *
+ * - A month that isn't an object, whose `month` isn't a real YYYY-MM, or that falls outside the
+ *   months asked for is **dropped** (and listed in `dropped`); the rest still go.
+ * - An amount that isn't a whole number >= 0, a currency that isn't three letters, `months` that
+ *   isn't an array, or the same month twice **refuses the whole block** (`error`): a wrong figure is
+ *   money, and HQ splits it between partners, so nothing is sent rather than something wrong.
+ * - The currency is upper-cased ("gbp" becomes "GBP"); months come out ascending. Months the app
+ *   left out stay out: never a false 0.
+ */
+export function cleanFinance(value, months) {
+    const dropped = [];
+    const refuse = (error) => ({ finance: null, dropped, error });
+    if (value === null || value === undefined)
+        return { finance: null, dropped };
+    if (typeof value !== "object" || Array.isArray(value))
+        return refuse("finance: expected an object");
+    const v = value;
+    const currency = typeof v.currency === "string" ? v.currency.trim().toUpperCase() : "";
+    if (!CURRENCY.test(currency))
+        return refuse(`finance.currency: expected an ISO 4217 code such as GBP (got ${JSON.stringify(v.currency)})`);
+    if (!Array.isArray(v.months))
+        return refuse("finance.months: expected an array");
+    const wanted = new Set(months);
+    const byMonth = new Map();
+    for (const [i, m] of v.months.entries()) {
+        if (typeof m !== "object" || m === null || Array.isArray(m)) {
+            dropped.push(`months[${i}]: not an object`);
+            continue;
+        }
+        const o = m;
+        if (typeof o.month !== "string" || !wanted.has(o.month)) {
+            dropped.push(`months[${i}]: ${JSON.stringify(o.month)} is not a YYYY-MM month in the range asked for`);
+            continue;
+        }
+        for (const k of ["revenueMinor", "expensesMinor"]) {
+            if (!isMinor(o[k]))
+                return refuse(`finance.months[${i}].${k} (${o.month}): expected a whole number of minor units >= 0 (got ${JSON.stringify(o[k])})`);
+        }
+        if (byMonth.has(o.month))
+            return refuse(`finance.months: ${o.month} appears more than once`);
+        byMonth.set(o.month, { month: o.month, revenueMinor: o.revenueMinor, expensesMinor: o.expensesMinor });
+    }
+    return { finance: { currency, months: [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)) }, dropped };
 }
 const NO_STORE = { "Cache-Control": "no-store" };
 const OK_HEADERS = { "Cache-Control": "private, max-age=300" };
@@ -80,6 +145,8 @@ export function buildStats(input) {
         response.pages = sortDesc(visits.pages.filter((p) => p.views > 0), (p) => p.views, (p) => p.path).slice(0, TOP_PAGES);
         response.sources = sortDesc(visits.sources.filter((s) => s.visitors > 0), (s) => s.visitors, (s) => s.name);
     }
+    if (input.finance)
+        response.finance = input.finance;
     return response;
 }
 function isProduction() {
@@ -134,10 +201,33 @@ export function statsHandler(options) {
                 return null;
             }
         };
+        const finance = options.finance;
+        const readFinance = async () => {
+            if (!finance)
+                return { finance: null, failed: false };
+            const fr = financeRange(from, to);
+            let raw;
+            try {
+                raw = await finance(fr);
+            }
+            catch (err) {
+                onError("finance unavailable", err);
+                return { finance: null, failed: true };
+            }
+            const checked = cleanFinance(raw, fr.months);
+            if (checked.dropped.length)
+                onError("finance months dropped", new Error(checked.dropped.join("; ")));
+            if (checked.error) {
+                onError("finance refused", new Error(checked.error));
+                return { finance: null, failed: true };
+            }
+            return { finance: checked.finance, failed: false };
+        };
         let body;
         try {
-            const [visits, extra] = await Promise.all([readVisits(), options.extra ? options.extra(range) : {}]);
-            body = buildStats({ from, to, countedSince: since, visits, extra });
+            const [visits, extra, money] = await Promise.all([readVisits(), options.extra ? options.extra(range) : {}, readFinance()]);
+            const withNote = money.failed ? { ...extra, notes: [...(extra.notes ?? []), "Finance unavailable for this range"] } : extra;
+            body = buildStats({ from, to, countedSince: since, visits, extra: withNote, finance: money.finance });
         }
         catch (err) {
             onError("failed", err);

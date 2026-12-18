@@ -1,0 +1,24 @@
+# Changelog
+
+## v0.3.0 (18 Dec 2026)
+
+- **Finance block.** `statsHandler` takes an optional `finance` function returning the app's own
+  monthly revenue and expenses, in minor units, for Panda HQ's Partnerships. The feed gains an
+  optional `finance: { currency, months: [{ month, revenueMinor, expensesMinor }] }`.
+- The function is asked for every whole calendar month overlapping the request (`financeRange`).
+- Malformed months and months outside the range are dropped; a bad amount, a repeated month or a
+  bad currency leaves the whole block out. Either way the rest of the feed is served, with the note
+  "Finance unavailable for this range" when the block is left out. `cleanFinance` is the check.
+- New exports: `financeRange`, `cleanFinance`, and the types `Finance`, `FinanceMonth`,
+  `FinanceInput`, `FinanceRange`. `checkStatsResponse` checks `finance` when present.
+- Apps without `finance` get exactly v0.2's response, byte for byte. No SQL changes.
+
+## v0.2.0 (17 Dec 2026)
+
+- Site key: several sites share one set of visit tables, with a `site` column
+  (`supabaseStore(client, { site })`, `postgresStore(query, { site })`).
+
+## v0.1.0 (17 Dec 2026)
+
+- Cookieless visitor counting, the `<CountVisit>` beacon, the visit route and Panda HQ's stats
+  feed (contract v1), for Supabase and any Postgres.

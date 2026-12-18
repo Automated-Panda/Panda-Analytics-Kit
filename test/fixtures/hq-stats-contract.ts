@@ -2,6 +2,8 @@
 // Source: Panda HQ, apps/hq/src/lib/analytics/stats-contract.ts (version 1), copied 17 Dec 2026.
 // Only the schemas are copied (the StatKey import, summariseStats and the error helpers are left out).
 // When HQ's contract changes, copy it here again and the tests say whether the kit still fits.
+// `finance` (kit v0.3, 18 Dec 2026) is written from the agreed Partnerships contract while HQ builds
+// it in parallel; replace it with HQ's own schema once that lands.
 import { z } from 'zod'
 const Count = z.number().int().nonnegative()
 
@@ -55,6 +57,15 @@ export const Current = z.object({
 })
 export type Current = z.infer<typeof Current>
 
+/** An app's own money per calendar month, in minor units (Partnerships). */
+export const Finance = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  months: z
+    .array(z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), revenueMinor: Count, expensesMinor: Count }))
+    .refine((ms) => ms.every((m, i) => i === 0 || ms[i - 1]!.month < m.month), 'months ascending, each once'),
+})
+export type Finance = z.infer<typeof Finance>
+
 export const StatsResponse = z.object({
   // ⚠️ A literal, so a v2 site fails loudly as "sent something unexpected" instead of being misread.
   version: z.literal(1),
@@ -95,4 +106,6 @@ export const StatsResponse = z.object({
    * "Referral"...), totals over the range, biggest first. Optional, like `pages`.
    */
   sources: z.array(z.object({ name: z.string(), visitors: Count })).optional(),
+  /** The app's own monthly revenue and expenses. Optional: only partnership apps send it. */
+  finance: Finance.optional(),
 })

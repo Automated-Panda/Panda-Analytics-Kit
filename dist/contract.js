@@ -38,6 +38,27 @@ function campaignCounts(p, at, v) {
         count(p, `${at}.startedVi`, o.startedVi, { optional: true });
     });
 }
+const CURRENCY = /^[A-Z]{3}$/;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+function finance(p, v) {
+    if (v === undefined)
+        return;
+    obj(p, "$.finance", v, (f) => {
+        if (typeof f.currency !== "string" || !CURRENCY.test(f.currency))
+            p.push("$.finance.currency: expected an upper-case ISO 4217 code");
+        let last = "";
+        arr(p, "$.finance.months", f.months, (m, at) => obj(p, at, m, (o) => {
+            if (typeof o.month !== "string" || !MONTH.test(o.month))
+                p.push(`${at}.month: expected YYYY-MM`);
+            else if (o.month <= last)
+                p.push(`${at}.month: expected months ascending, each once`);
+            else
+                last = o.month;
+            count(p, `${at}.revenueMinor`, o.revenueMinor);
+            count(p, `${at}.expensesMinor`, o.expensesMinor);
+        }));
+    });
+}
 /**
  * Every way `value` breaks contract v1, as "path: problem" lines; empty when it fits. Like zod's
  * default objects, unknown keys are allowed (HQ strips them).
@@ -88,6 +109,7 @@ export function checkStatsResponse(value) {
             str(p, `${at}.name`, o.name);
             count(p, `${at}.visitors`, o.visitors);
         }), true);
+        finance(p, r.finance);
     });
     return p;
 }

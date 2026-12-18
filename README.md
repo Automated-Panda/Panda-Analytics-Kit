@@ -18,7 +18,7 @@ day's codes for two days, then only numbers: visitors per day, views per path, v
 ## Install
 
 ```sh
-pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.2.0
+pnpm add github:Automated-Panda/Panda-Analytics-Kit#v0.3.0
 ```
 
 `dist/` is committed, so installing needs no build step. That choice is deliberate: pnpm 10+
@@ -130,6 +130,64 @@ export const GET = statsHandler({
 
 Register the site in Panda HQ with `https://<host>/api/stats` and the token.
 
+### 5. Reporting finance (optional, v0.3)
+
+Partnership apps (profit split monthly in Panda HQ) also report their own monthly revenue and
+expenses through the same feed. Give `statsHandler` a `finance` function; apps without one are
+unchanged, byte for byte.
+
+```ts
+import { neon } from "@neondatabase/serverless";
+import { statsHandler } from "@automatedpanda/stats";
+
+const sql = neon(process.env.DATABASE_URL!);
+
+export const GET = statsHandler({
+  token: process.env.STATS_API_TOKEN,
+  store,
+  countedSince: "2026-12-18",
+  // fromIso/toIso are whole months: 1 Nov to 1 Jan for a request of 28 Nov to 3 Dec.
+  finance: async ({ fromIso, toIso }) => {
+    const rows = await sql.query(
+      `select to_char(date_trunc('month', at), 'YYYY-MM') as month,
+              coalesce(sum(amount_pence) filter (where kind = 'revenue'), 0)::int as revenue,
+              coalesce(sum(amount_pence) filter (where kind = 'expense'), 0)::int as expenses
+         from ledger
+        where at >= $1 and at < $2
+        group by 1`,
+      [fromIso, toIso],
+    );
+    return {
+      currency: "GBP",
+      months: rows.map((r) => ({ month: r.month, revenueMinor: Number(r.revenue), expensesMinor: Number(r.expenses) })),
+    };
+  },
+});
+```
+
+The feed then carries
+
+```json
+"finance": { "currency": "GBP", "months": [{ "month": "2026-11", "revenueMinor": 90000, "expensesMinor": 1200 }] }
+```
+
+- **Months asked for:** every calendar month that overlaps the request's `[from, to)`. The function
+  gets `{ from, to, fromIso, toIso, months }`, with `from` the 1st of the first month and `to` the
+  1st of the month after the last (exclusive). `financeRange(from, to)` is the same expansion.
+- **Amounts** are whole numbers in the currency's minor units (pence, cents), never negative:
+  refunds come off revenue, and a month that lost money shows expenses above revenue.
+- **Currency** is an ISO 4217 code; lower case is upper-cased for you.
+- Months come out ascending. A month the app leaves out stays out (never a false 0); return
+  `{ currency, months: [] }` for "nothing yet", or `null` to leave the block out entirely.
+- **Dropped, the rest kept:** a month that isn't an object, isn't a real `YYYY-MM`, or is outside
+  the months asked for. `onError("finance months dropped", ...)` lists them.
+- **Whole block left out, feed still served:** a function that throws, an amount that isn't a
+  whole number >= 0 (fractions, negatives, text, missing), the same month twice, a bad currency, or
+  `months` that isn't an array. A wrong figure is money HQ splits between partners, so nothing is
+  sent rather than something wrong. The feed adds the note "Finance unavailable for this range" and
+  logs `finance unavailable` (it threw) or `finance refused` (with the reason) through `onError`.
+- `cleanFinance(value, months)` is the check on its own, if the app wants to test its output.
+
 ---
 
 ## How it decides
@@ -196,6 +254,7 @@ our own hosts and localhost count as Direct. A visitor's first visit of the day 
   Set it to the day the app switched to the kit: a changed method restarts the clean count.
 - If the visit tables can't be read, the feed still answers, without visitors and with a note.
   If `extra` throws, it's a 500.
+- `finance` (optional) adds the app's monthly money; see *Reporting finance* above.
 - Outside production (or with `validate: true`) it checks its own response against contract v1 and
   answers 500 with the list of problems rather than send HQ something it would refuse.
 

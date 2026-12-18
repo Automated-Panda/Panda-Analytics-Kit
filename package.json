@@ -1,6 +1,6 @@
 {
   "name": "@automatedpanda/stats",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Cookieless visitor counting and Panda HQ's stats feed, shared by every AutomatedPanda app.",
   "type": "module",
   "license": "UNLICENSED",

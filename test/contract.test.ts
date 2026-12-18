@@ -36,6 +36,13 @@ export const FULL: StatsResponse = {
   ],
   pages: [{ path: "/", views: 30 }],
   sources: [{ name: "Organic Search", visitors: 25 }],
+  finance: {
+    currency: "GBP",
+    months: [
+      { month: "2026-11", revenueMinor: 120000, expensesMinor: 4500 },
+      { month: "2026-12", revenueMinor: 0, expensesMinor: 0 },
+    ],
+  },
 };
 
 /** Nothing optional. */
@@ -67,6 +74,13 @@ const BREAKS: [string, (r: any) => void][] = [
   ["opened as a string", (r) => (r.campaigns[0].totals.opened = "~4")],
   ["a variant without counts", (r) => delete r.campaigns[0].variants[0].counts],
   ["days missing", (r) => delete r.days],
+  ["a lower-case currency", (r) => (r.finance.currency = "gbp")],
+  ["a month that isn't YYYY-MM", (r) => (r.finance.months[0].month = "2026-13")],
+  ["months out of order", (r) => r.finance.months.reverse()],
+  ["the same month twice", (r) => (r.finance.months[1].month = "2026-11")],
+  ["a fractional amount", (r) => (r.finance.months[0].revenueMinor = 10.5)],
+  ["a negative expense", (r) => (r.finance.months[0].expensesMinor = -1)],
+  ["finance without months", (r) => delete r.finance.months],
 ];
 
 describe("contract v1", () => {
